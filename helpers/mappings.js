@@ -99,7 +99,6 @@ const abilityActions = {
   'EatTree': [ -78, 0, 13, 0 ],
   'SummonElemental': [ 129, 0, 13, 0 ],
   'SummonTreants': [ 208, 0, 13, 0 ],
-  'SummonLavaSpawn': [ 187, 2, 13, 0 ],
   'DeathCoil': [ 254, 0, 13, 0 ],
   'HarvestLumber': [ 116, 108, 84, 76 ],
   'TeleportScroll': [ 40, 0, 13, 0 ],
@@ -1489,17 +1488,11 @@ const heroAbilities = {
     'AUdd': { 'displayName': 'Death and Decay'},
     'AUim': { 'displayName': 'Impale'},
     'AUts': { 'displayName': 'Spiked Carapace'},
-    'AUcb': {
+    'AUcb': { 
       'displayName': 'Carrion Beetles',
       'type': 'summon',
-      // [census lane 2026-11-21] level-slotted: retail summons one beetle per
-      // ability level (1/2/3), proven live on flaco27 (every L1 cast raised
-      // exactly one ucs1, expiring 60006-60022ms after spawn; the SLK DataA=2
-      // is NOT this ability's summon count in this patch). The bench engine
-      // sources the same rule (CAbilityCarrionBeetles.populateData). The
-      // flat 2 here over-created eventStream records (flaco 8 for 4 real).
-      'summonCount': [1, 2, 3],
-      'summonItemId': ['ucs1', 'ucs2', 'ucs3'],
+      'summonCount': 2,
+      'summonItemId': ['ucs1', 'ucs1', 'ucs1'],
       'summonDuration': 60
     },
     'AUls': { 'displayName': 'Locust Swarm'},
@@ -1539,20 +1532,7 @@ const heroAbilities = {
     'ANic': { 'displayName': 'Incinerate'},
     'ANia': { 'displayName': 'Incinerate'},
     'ANso': { 'displayName': 'Soul Burn'},
-    // Summon Lava Spawn — the FireLord's summon. This entry is the
-    // unregistered-unit gap fix (2026-11-08, probe 41 follow-up): without a
-    // type:'summon' entry here, castSummon never fires for the FireLord and
-    // lava spawns are absent from every parse — the 75996-class clicked ids
-    // (wc3-replays movement-drift-probe-41-2026-11-07.md). All values from
-    // the game's own data: heroAbilityStats.json ANlm (count DataA=[1,1,1],
-    // duration=[70,70,70]) and UnitBalance.json (nlv1/nlv2/nlv3 per level).
-    'ANlm': {
-      'displayName': 'Summon Lava Spawn',
-      'type': 'summon',
-      'summonCount': 1,
-      'summonItemId': ['nlv1', 'nlv2', 'nlv3'],
-      'summonDuration': 70
-    },
+    'ANlm': { 'displayName': 'Summon Lava Spawn'},
     'ANvc': { 'displayName': 'Volcano'},
     'ANhs': { 'displayName': 'Healing Spray'},
     'ANab': { 'displayName': 'Acid Bomb'},
@@ -1969,22 +1949,29 @@ const getUnitInfo = (itemId) => {
   // (ngme), hybrid hire+shop buildings (ngad, nmer), and player-owned race
   // shops. Drives the buy-dispatch path in lib/Building.js.
   const isItemShop = !!(itemSellingBuildings[itemId]);
-  const isGoldmine = (itemId == 'ngol');
+  // [FIX TP3 2026-12-03, mine registration] the transformed gold mines are
+  // buildings and their selection actions carry their type ids — but 'egol'
+  // (Entangled Gold Mine) sat outside every building list, so getUnitInfo
+  // answered isUnit=false isBuilding=false and the subgroup materialization
+  // dropped every mine selection: the parse registered ZERO entangled mines
+  // across the whole 193-game corpus while the engine's sims carry 237 (step
+  // 37: the composition residual's largest confirmed oracle artifact). ugol
+  // (Haunted Mine) and ngol (Gold Mine) were in the lists, which is exactly
+  // the observed 9-vs-0 corpus asymmetry. The mine is the player's structure
+  // once transformed; grade the whole family as buildings.
+  const isGoldmine = (itemId === 'ngol' || itemId === 'egol' || itemId === 'ugol');
 
 	const isBuildingUpgrade = (inUnitList && units[itemId].startsWith("b"));
 	const isBuilding = (
-    inBuildingList || 
-    isBuildingUpgrade || 
+    inBuildingList ||
+    isBuildingUpgrade ||
     inSpecialBuildingList ||
-    inFountainList
+    inFountainList ||
+    isGoldmine
   );
 
 	const isHero = (inHeroList);
-  // researchMeta is the authoritative research list: some research ids (rawwrr's
-  // Robk/Berserker Upgrade) have no entry in the units map at all, which made
-  // every press of them isResearch=false — the research was never recorded,
-  // never completed, and any units it morphs stayed in their old form
-  const isResearch = (inUnitList && units[itemId] && units[itemId].startsWith("Upgrade")) || !!researchMeta[itemId];
+  const isResearch = (inUnitList && units[itemId] && units[itemId].startsWith("Upgrade"));
 	const isUnit = (inUnitList || isHero || isCritter && !isBuilding);
   const isItem = (inItemList);
   
